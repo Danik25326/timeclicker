@@ -1,4 +1,4 @@
-/* gd.js v3 — «Geometry Dash»-подібна гра: 10 власних рівнів (куб + корабель), відсоток проходження,
+/* gd.js v4 — «Geometry Dash»-подібна гра: 10 власних рівнів (куб + корабель), відсоток проходження,
    спроби, практичний режим із чекпоїнтами, синтезована музика. 15-й апгрейд у магазині.
    Рівні — НЕ офіційні (вони належать автору оригіналу): усі 10 згенеровані й виважені тут. */
 (function () {
@@ -104,36 +104,106 @@
   var SAVE = ls('fxGD', { best: [], done: [], att: [] });
   function saveGD() { lsSet('fxGD', SAVE); }
 
-  /* ============================================================ музика (WebAudio, без файлів) */
-  var M = { ctx: null, iv: 0, on: true, n: 0 };
+  /* ============================================================ музика (WebAudio, без файлів)
+     Музика РОЗВИВАЄТЬСЯ разом із проходженням: інтро → ритм → бас → мелодія → брейкдаун → дроп → фінал.
+     Кожен рівень має свій стиль, тональність, ритм і мелодії. План нот (plan) — чиста функція, його легко перевірити. */
+  var SCALES = { min: [0, 2, 3, 5, 7, 8, 10], dor: [0, 2, 3, 5, 7, 9, 10], phr: [0, 1, 3, 5, 7, 8, 10], hmin: [0, 2, 3, 5, 7, 8, 11] };
+  var MUS = [   // стиль, тоніка (MIDI), лад, прогресія акордів (ступені)
+    { sty: 'chip',  root: 57, sc: 'min',  prog: [0, 5, 3, 6] }, { sty: 'synth', root: 53, sc: 'min',  prog: [0, 5, 2, 6] },
+    { sty: 'phonk', root: 50, sc: 'phr',  prog: [0, 0, 5, 6] }, { sty: 'synth', root: 48, sc: 'dor',  prog: [0, 3, 6, 4] },
+    { sty: 'dnb',   root: 52, sc: 'hmin', prog: [0, 5, 3, 4] }, { sty: 'phonk', root: 55, sc: 'phr',  prog: [0, 6, 5, 6] },
+    { sty: 'chip',  root: 59, sc: 'dor',  prog: [0, 4, 5, 3] }, { sty: 'dnb',   root: 57, sc: 'min',  prog: [0, 5, 6, 4] },
+    { sty: 'synth', root: 54, sc: 'hmin', prog: [0, 6, 3, 4] }, { sty: 'dnb',   root: 50, sc: 'phr',  prog: [0, 6, 0, 5] }
+  ];
+  function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function deg(root, sc, d, oct) { var S = SCALES[sc], n = S.length, o = Math.floor(d / n), k = ((d % n) + n) % n; return root + S[k] + 12 * (o + (oct || 0)); }
+  var melCache = {};
+  function melody(idx) {                                   // 8 тактів мелодії (по 16 кроків), стабільні для рівня
+    if (melCache[idx]) return melCache[idx];
+    var r = rng(777 + idx * 53), bars = [], motifs = [[0, 2, 4, 7], [0, 4, 2, 5], [0, 3, 5, 7], [7, 4, 2, 0]];
+    for (var b = 0; b < 8; b++) { var m = motifs[(r() * motifs.length) | 0], row = [], rest = 0.28 + r() * 0.22; for (var s = 0; s < 16; s++) row.push((s % 2 === 0 && r() > rest * 0.5) || r() > 0.7 + rest * 0.3 ? m[(s >> 1) % m.length] + (r() > 0.85 ? 2 : 0) : -99); bars.push(row); }
+    return (melCache[idx] = bars);
+  }
+  function secOf(p) {                                      // шари за відсотком проходження
+    if (p < 8) return { n: 'intro', kick: 1, hat: 0, bass: 0, arp: 0, pad: 0, en: 0 };
+    if (p < 22) return { n: 'groove', kick: 1, hat: 1, bass: 1, arp: 0, pad: 0, en: 1 };
+    if (p < 55) return { n: 'main', kick: 1, hat: 1, bass: 1, arp: 1, pad: 1, en: 2 };
+    if (p < 66) return { n: 'break', kick: 0, hat: 0, bass: 0, arp: 1, pad: 2, en: 0 };
+    if (p < 90) return { n: 'drop', kick: 1, hat: 2, bass: 1, arp: 2, pad: 1, en: 3 };
+    return { n: 'final', kick: 1, hat: 2, bass: 1, arp: 3, pad: 1, en: 4 };
+  }
+  function plan(idx, pct, step, mode) {                    // що грати на цьому 16-му кроці
+    var c = MUS[idx % MUS.length], sec = secOf(pct), bar = Math.floor(step / 16), s = step % 16, ev = [], chord = c.prog[(bar >> 1) % c.prog.length], sty = c.sty;
+    function has(a) { return a.indexOf(s) > -1; }
+    if (sec.kick) {                                        // ударні (різні візерунки за стилем)
+      var kp = sty === 'phonk' ? [0, 3, 6, 10] : sty === 'dnb' ? [0, 10] : sty === 'chip' ? [0, 4, 8, 12] : [0, 4, 8, 12, (bar % 4 === 3 ? 14 : -1)];
+      if (has(kp)) ev.push({ k: sty === 'phonk' ? 'k808' : 'kick' });
+      if (sty === 'dnb' ? has([4, 12]) : sty === 'phonk' ? has([4, 12]) : (sec.en >= 2 && has([4, 12]))) ev.push({ k: sty === 'dnb' ? 'snare' : 'clap' });
+    }
+    if (sec.hat) { var every = sec.hat === 2 || sty === 'dnb' ? 1 : 2; if (s % every === 0) ev.push({ k: 'hat', o: s % 4 === 2 && sec.hat === 2 }); }
+    if (sty === 'phonk' && sec.en >= 1 && has([2, 5, 8, 13])) ev.push({ k: 'cow' });
+    if (sec.bass) {                                        // бас по тоніці акорду
+      var bp = sty === 'phonk' ? [0, 6, 10] : sty === 'dnb' ? [0, 3, 6, 10, 12] : [0, 3, 6, 8, 11, 14];
+      if (has(bp)) { var oc = (s === 8 && sec.en >= 3) ? 0 : -1, bn = deg(c.root, c.sc, chord + (s === 14 ? 4 : 0), oc - 1); ev.push({ k: sty === 'phonk' ? 'sub' : 'bass', f: hz(bn), d: sty === 'phonk' ? 3 : 2 }); }
+    }
+    if (sec.arp) {                                         // мелодія/арпеджіо — вона й «веде» розвиток
+      var mel = melody(idx)[bar % 8][s];
+      if (mel !== -99 && (sec.arp >= 2 || s % 2 === 0)) ev.push({ k: 'arp', f: hz(deg(c.root, c.sc, chord + mel, 1 + (sec.arp >= 3 ? 1 : 0))), d: 1.6, v: sec.arp });
+      if (mode === 'ship' && s % 4 === 1) ev.push({ k: 'arp', f: hz(deg(c.root, c.sc, chord + 4, 2)), d: 1, v: 1 });
+    }
+    if (sec.pad && s === 0 && bar % 2 === 0) ev.push({ k: 'pad', f: [hz(deg(c.root, c.sc, chord, 0)), hz(deg(c.root, c.sc, chord + 2, 0)), hz(deg(c.root, c.sc, chord + 4, 0))], d: 32, big: sec.pad === 2 });
+    if (sec.n === 'break' && s === 0) ev.push({ k: 'riser' });
+    if (s === 0 && bar % 8 === 0 && bar > 0) ev.push({ k: 'crash' });
+    if (sec.en >= 3 && s >= 12 && bar % 4 === 3) ev.push({ k: 'snare', roll: true });
+    return ev;
+  }
+  var M = { ctx: null, iv: 0, on: true, step: 0, t: 0, idx: 0, getP: null, getM: null, out: null, noiseBuf: null };
   function mctx() {
     var S = window.__fxSnd; if (S && S.enabled && !S.enabled()) return null;
     if (!M.on) return null;
     if (!M.ctx) { var C = window.AudioContext || window.webkitAudioContext; if (!C) return null; try { M.ctx = new C(); } catch (e) { return null; } }
     if (M.ctx.state === 'suspended') M.ctx.resume(); return M.ctx;
   }
-  function osc(c, t0, f0, f1, dur, type, vol, lp) {
-    var o = c.createOscillator(), g = c.createGain(), fl = null; o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
-    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  function noiseBuf(c) { if (M.noiseBuf) return M.noiseBuf; var n = c.sampleRate, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; return (M.noiseBuf = b); }
+  function out(c) { if (!M.out || M.out.ctx !== c) { var g = c.createGain(); g.gain.value = 0.9; var cmp = c.createDynamicsCompressor(); g.connect(cmp); cmp.connect(c.destination); M.out = g; M.out.ctx = c; } return M.out; }
+  function osc(c, t0, f0, f1, dur, type, vol, lp, att) {
+    var o = c.createOscillator(), g = c.createGain(), fl = null; o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+    var a = att || 0.004; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + a); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     if (lp) { fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lp; o.connect(fl); fl.connect(g); } else o.connect(g);
-    g.connect(c.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+    g.connect(out(c)); o.start(t0); o.stop(t0 + dur + 0.03);
   }
-  function startMusic(bpm) {
-    stopMusic(); var c = mctx(); if (!c) return; var beat = 60 / bpm, bass = [55, 55, 65.4, 49, 55, 73.4, 65.4, 49];
-    M.n = 0;
+  function nz(c, t0, dur, vol, type, freq, f2) {
+    var s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = noiseBuf(c); fl.type = type; fl.frequency.setValueAtTime(freq, t0); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); s.connect(fl); fl.connect(g); g.connect(out(c)); s.start(t0, Math.random() * 0.5); s.stop(t0 + dur + 0.02);
+  }
+  function render(c, e, t0, sd, sty) {
+    var k = e.k;
+    if (k === 'kick') osc(c, t0, 150, 42, 0.17, 'sine', 0.55);
+    else if (k === 'k808') { osc(c, t0, 120, 38, 0.42, 'sine', 0.6); nz(c, t0, 0.02, 0.15, 'highpass', 3000); }
+    else if (k === 'clap') { nz(c, t0, 0.12, 0.28, 'bandpass', 1500); nz(c, t0 + 0.012, 0.1, 0.18, 'bandpass', 1800); }
+    else if (k === 'snare') { nz(c, t0, e.roll ? 0.05 : 0.14, 0.3, 'highpass', 1800); osc(c, t0, 220, 150, 0.08, 'triangle', 0.22); }
+    else if (k === 'hat') nz(c, t0, e.o ? 0.12 : 0.04, e.o ? 0.1 : 0.07, 'highpass', 7500);
+    else if (k === 'cow') { osc(c, t0, 587, 0, 0.12, 'square', 0.05, 2400); osc(c, t0, 845, 0, 0.12, 'square', 0.05, 2400); }
+    else if (k === 'bass') osc(c, t0, e.f, 0, sd * e.d * 0.95, 'sawtooth', 0.2, 520);
+    else if (k === 'sub') osc(c, t0, e.f, e.f * 0.9, sd * e.d * 1.4, 'sine', 0.42);
+    else if (k === 'arp') osc(c, t0, e.f, 0, sd * e.d, sty === 'chip' ? 'square' : sty === 'dnb' ? 'sawtooth' : 'triangle', 0.075 + e.v * 0.012, sty === 'chip' ? 2600 : 3200, 0.006);
+    else if (k === 'pad') e.f.forEach(function (f, i) { osc(c, t0, f * (i ? 1 : 0.5), 0, sd * e.d, 'sawtooth', e.big ? 0.06 : 0.035, 900, 0.8); osc(c, t0, f * 1.005, 0, sd * e.d, 'sawtooth', e.big ? 0.05 : 0.03, 900, 0.8); });
+    else if (k === 'riser') nz(c, t0, sd * 16, 0.16, 'highpass', 400, 6000);
+    else if (k === 'crash') nz(c, t0, 1.2, 0.2, 'highpass', 5000);
+  }
+  function startMusic(idx, getPct, getMode, fromPct) {
+    stopMusic(); var c = mctx(); if (!c) return;
+    M.idx = idx; M.getP = getPct; M.getM = getMode; M.step = 0; M.t = c.currentTime + 0.1; var sd = 60 / LEVELS[idx].bpm / 4, sty = MUS[idx % MUS.length].sty;
+    if (fromPct) M.step = Math.floor(fromPct / 100 * LEVELS[idx].len / (SPEED * sd) / 16) * 16;
     M.iv = setInterval(function () {
-      var cc = mctx(); if (!cc) return; var t0 = cc.currentTime + 0.02, n = M.n++;
-      if (n % 2 === 0) osc(cc, t0, 150, 45, 0.16, 'sine', 0.35);                          // kick
-      else osc(cc, t0, 6000, 3000, 0.03, 'square', 0.03);                                 // hat
-      if (n % 4 === 2) osc(cc, t0, 220, 160, 0.1, 'sawtooth', 0.05, 1500);               // «snare»
-      if (n % 2 === 0) osc(cc, t0, bass[(n / 2) % bass.length] * 2, 0, beat * 0.9, 'sawtooth', 0.09, 700);
-      if (n % 8 === 6) osc(cc, t0, bass[(n / 2) % bass.length] * 8, 0, beat * 0.5, 'triangle', 0.05);
-    }, beat * 500);
+      var cc = mctx(); if (!cc) return;
+      while (M.t < cc.currentTime + 0.3) { var ev = plan(M.idx, M.getP(), M.step, M.getM()); for (var i = 0; i < ev.length; i++) render(cc, ev[i], M.t, sd, sty); M.t += sd; M.step++; }
+    }, 40);
   }
   function stopMusic() { clearInterval(M.iv); M.iv = 0; }
   function sfx(kind) {
     var c = mctx(); if (!c) return; var t0 = c.currentTime;
-    if (kind === 'die') { osc(c, t0, 300, 40, 0.35, 'sawtooth', 0.25, 900); }
+    if (kind === 'die') { osc(c, t0, 300, 40, 0.35, 'sawtooth', 0.25, 900); nz(c, t0, 0.3, 0.2, 'lowpass', 900, 100); }
     else if (kind === 'win') { [523, 659, 784, 1046, 1318].forEach(function (f, i) { osc(c, t0 + i * 0.09, f, 0, 0.3, 'triangle', 0.18); }); }
     else if (kind === 'jump') { osc(c, t0, 500, 900, 0.07, 'square', 0.04); }
     else if (kind === 'portal') { osc(c, t0, 200, 1200, 0.25, 'sine', 0.15); }
@@ -269,7 +339,7 @@
     if (G.paused) { draw(); return; }
     if (r.dead) {
       r.deadT += dt; r.parts.forEach(function (p) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy -= 18 * dt; p.l -= dt * 1.4; });
-      if (r.deadT > 0.7) { SAVE.att[r.idx] = (SAVE.att[r.idx] || 1) + 1; if (!G.practice) saveGD(); var held = r.held; G.run = newRun(r.idx, G.practice ? G.cp : null); G.run.held = held; }
+      if (r.deadT > 0.7) { SAVE.att[r.idx] = (SAVE.att[r.idx] || 1) + 1; if (!G.practice) saveGD(); var held = r.held; G.run = newRun(r.idx, G.practice ? G.cp : null); G.run.held = held; startMusic(r.idx, function () { return G && G.run ? Math.min(100, G.run.x / G.run.lv.L.len * 100) : 0; }, function () { return G && G.run ? G.run.mode : 'cube'; }, G.practice && G.cp ? G.cp.pct * 10 : 0); }
     } else if (!r.won) {
       r.acc += dt; var n = 0; while (r.acc >= DT && n < 40) { r.acc -= DT; n++; step(r); if (r.dead || r.won) break; }
       if (!r.dead) { r.trail.push({ x: r.x, y: r.y }); if (r.trail.length > 14) r.trail.shift(); }
@@ -304,13 +374,13 @@
     function start(i) {
       menu.hidden = true; play.hidden = false; G.cv = play.querySelector('canvas'); G.ctx = G.cv.getContext('2d'); size();
       G.cp = null; SAVE.att[i] = SAVE.att[i] || 1; G.run = newRun(i, null); G.last = 0; G.won = false; cancelAnimationFrame(G.raf); G.raf = requestAnimationFrame(loop);
-      startMusic(LEVELS[i].bpm); setTimeout(function () { if (G) G.hintDone = true; }, 5000);
+      startMusic(i, function () { return G && G.run ? Math.min(100, G.run.x / G.run.lv.L.len * 100) : 0; }, function () { return G && G.run ? G.run.mode : 'cube'; }); setTimeout(function () { if (G) G.hintDone = true; }, 5000);
     }
     function hold(v) { if (G && G.run) { if (G.run.won && v) { showMenu(); return; } G.run.held = v; } }
     play.addEventListener('pointerdown', function (e) { if (e.target.closest('.gd-b')) return; e.preventDefault(); hold(true); });
     play.addEventListener('pointerup', function () { hold(false); }); play.addEventListener('pointercancel', function () { hold(false); }); play.addEventListener('pointerleave', function () { hold(false); });
     play.querySelector('.gd-back').addEventListener('click', function (e) { e.stopPropagation(); showMenu(); });
-    play.querySelector('.gd-mute').addEventListener('click', function (e) { e.stopPropagation(); M.on = !M.on; e.currentTarget.textContent = M.on ? '🔊' : '🔇'; if (!M.on) stopMusic(); else if (G.run) startMusic(G.run.lv.L.bpm); });
+    play.querySelector('.gd-mute').addEventListener('click', function (e) { e.stopPropagation(); M.on = !M.on; e.currentTarget.textContent = M.on ? '🔊' : '🔇'; if (!M.on) stopMusic(); else if (G.run) startMusic(G.run.idx, function () { return G && G.run ? Math.min(100, G.run.x / G.run.lv.L.len * 100) : 0; }, function () { return G && G.run ? G.run.mode : 'cube'; }); });
     function key(down) { return function (e) { if (!G || !$('gdOverlay')) return; if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); hold(down); } else if (down && e.code === 'Escape') { if (!play.hidden) showMenu(); else closeGD(); } }; }
     var kd = key(true), ku = key(false); doc.addEventListener('keydown', kd); doc.addEventListener('keyup', ku);
     window.addEventListener('resize', function () { if (G && G.cv && !play.hidden) size(); });
@@ -319,5 +389,5 @@
     showMenu();
   }
   window.openGD = openGD;
-  window.__fxGD = { levels: LEVELS, build: build, open: openGD, save: function () { return SAVE; }, state: function () { return G; }, step: step, newRun: newRun };
+  window.__fxGD = { plan: plan, MUS: MUS, secOf: secOf, levels: LEVELS, build: build, open: openGD, save: function () { return SAVE; }, state: function () { return G; }, step: step, newRun: newRun };
 })();
