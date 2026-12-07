@@ -1,4 +1,4 @@
-/* mobile.js v1 — туторіал для телефонів + захист від збоїв при масштабуванні.
+/* mobile.js v2 — туторіал для телефонів + захист від збоїв при масштабуванні.
    Підключається ПІСЛЯ script.js. script.js не змінюється — функції туторіалу підміняються тут.
    Що виправлено:
      • вікно туторіалу більше НЕ перекриває виділений елемент (особливо годинник на кроці «натисни»):
@@ -91,4 +91,23 @@
   function again() { clearTimeout(rt); rt = setTimeout(place, 120); }
   window.addEventListener('resize', again); window.addEventListener('orientationchange', again);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', again);
+
+  /* ---- панель вкладок на телефонах: центрує активну вкладку й показує затухання там, де є ще вкладки ---- */
+  (function () {
+    var bar = doc.querySelector('.top-tabs'); if (!bar) return;
+    function fades() {
+      var l = bar.scrollLeft > 3, r = bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 3;
+      bar.style.setProperty('--ml', l ? '20px' : '0px'); bar.style.setProperty('--mr', r ? '20px' : '0px');
+    }
+    function center(smooth) {
+      var a = bar.querySelector('.tab.active'); if (!a || bar.scrollWidth <= bar.clientWidth) { fades(); return; }
+      var x = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
+      try { bar.scrollTo({ left: x, behavior: smooth ? 'smooth' : 'auto' }); } catch (e) { bar.scrollLeft = x; }
+      setTimeout(fades, 60);
+    }
+    bar.addEventListener('scroll', fades, { passive: true });
+    window.addEventListener('resize', function () { center(false); });
+    if (window.MutationObserver) new MutationObserver(function () { center(true); }).observe(bar, { attributes: true, subtree: true, attributeFilter: ['class'], childList: true });
+    setTimeout(function () { center(false); }, 300); setTimeout(function () { center(false); }, 1500);
+  })();
 })();
