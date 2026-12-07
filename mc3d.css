@@ -30,3 +30,35 @@
 .mc-dig{right:92px;bottom:56px;width:64px;height:64px}
 .mc-put{right:96px;bottom:128px;width:48px;height:48px;font-size:18px}
 .mc-wrap.touch .mc-bar{bottom:6px}
+
+/* ===== v5: інвентар / верстак, меню виходу, «клікни щоб грати», безодня ===== */
+.mc-inv{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:7;width:min(560px,96%);max-height:92%;overflow:auto;padding:14px;border-radius:16px;background:rgba(40,44,60,.96);border:2px solid #7b8196;color:#fff;font:600 13px 'Poppins',system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.mc-inv[hidden]{display:none}
+.mi-t{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.mi-t b{font-size:16px}
+.mi-t span{flex:1;font-size:12px;color:#c7cde0;text-align:center}
+.mi-x{width:32px;height:32px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font-size:20px;line-height:1;cursor:pointer}
+.mi-craft{display:flex;align-items:center;gap:12px;justify-content:center;margin:6px 0 12px}
+.mi-craft i{font-style:normal;font-size:24px}
+.mi-grid{display:grid;gap:4px;justify-content:center}
+.mi-grid.g2{grid-template-columns:repeat(2,44px)}.mi-grid.g3{grid-template-columns:repeat(3,44px)}.mi-grid.g9{grid-template-columns:repeat(9,44px);margin-top:6px}
+.mi-grid.hb{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.2)}
+.mc-slot.res{width:54px;height:54px;border-color:rgba(255,255,255,.4)}
+.mc-slot.res.ok{border-color:#86efac;box-shadow:0 0 12px rgba(134,239,172,.6)}
+.mi-help{margin-top:10px;font-size:11px;color:#aab3cc;line-height:1.5;text-align:center}
+.mi-one{display:block;margin:8px auto 0;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;font:inherit;cursor:pointer}
+.mi-one.on{background:#86efac;color:#102}
+@media (max-width:480px){.mi-grid.g9{grid-template-columns:repeat(9,1fr)}.mi-grid.g9 .mc-slot{width:100%;height:auto;aspect-ratio:1}}
+.mc-click{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);color:#fff;text-align:center;cursor:pointer;font:700 22px 'Poppins',system-ui,sans-serif;padding:20px}
+.mc-click small{display:block;margin-top:8px;font:500 13px 'Poppins',system-ui,sans-serif;opacity:.9}
+.mc-click[hidden]{display:none}
+.mc-exit{position:absolute;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6)}
+.mc-exit[hidden]{display:none}
+.mc-exit-box{padding:22px 26px;border-radius:16px;background:rgba(30,34,52,.97);border:2px solid #7b8196;color:#fff;text-align:center;font:600 18px 'Poppins',system-ui,sans-serif}
+.mc-exit-box div{display:flex;gap:12px;justify-content:center;margin-top:16px}
+.mc-exit-box button{min-width:96px;padding:10px 18px;border-radius:10px;border:0;font:700 15px 'Poppins',system-ui,sans-serif;cursor:pointer;color:#fff}
+#mcYes{background:#dc2626}#mcNo{background:#16a34a}
+.mc-fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:3;transition:opacity .15s}
+.mc-msg{position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:8;padding:10px 18px;border-radius:12px;background:rgba(0,0,0,.65);color:#fff;font:600 15px 'Poppins',system-ui,sans-serif;text-align:center;max-width:90%}
+.mc-msg[hidden]{display:none}
+.mc-help{right:12px;bottom:70px}
