@@ -1126,3 +1126,9 @@ body.mobile-version.fx-wide .left-panel{margin-top:30px !important}
 
 /* оконтовка годинника: коротші промені */
 [id^='star_r']::before{height:26px!important}[id^='star_r']::after{width:26px!important}
+
+/* плавність при швидких кліках: анімуємо лише transform, без перемальовування великих тіней */
+@keyframes fxPulseFast{0%,100%{transform:scale(1)}40%{transform:scale(1.08)}}
+body #clickableClock.click-effect-red,body #clickableClock.click-effect-blue,body #clickableClock.click-effect-neon,body #clickableClock.click-effect-ripple,body #clickableClock.click-effect-gold,body #clickableClock.click-effect-plasma,body #clickableClock.click-effect-ghost,body #clickableClock.click-effect-bats,body #clickableClock.click-effect-candy{animation:fxPulseFast .3s ease-out !important;will-change:transform}
+body.fx-rapid #clickableClock{box-shadow:0 0 26px rgba(var(--fx-accent-rgb),.75) !important}
+body.fx-rapid #clickableClock::before,body.fx-rapid #clickableClock::after,body.fx-rapid #clickableClock *{box-shadow:none !important}

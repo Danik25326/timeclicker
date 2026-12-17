@@ -45,7 +45,7 @@
   var W = 0, H = 0, DPR = 1;
 
   function resize() {
-    DPR = liteNow ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    DPR = 1; // ефекти м’які, тому 1x: у 4 рази менше пікселів на екранах 2x
     W = window.innerWidth; H = window.innerHeight;
     [bg, top].forEach(function (c) { c.width = W * DPR; c.height = H * DPR; });
     bgx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -112,10 +112,10 @@
 
   /* ---------- частинки / кільця / числа ---------- */
   var parts = [], rings = [], texts = [];
-  function maxParts() { return liteNow ? 90 : 700; }
+  function maxParts() { return liteNow ? 90 : 220; }
 
   function burst(x, y, kind, power) {
-    var cnt = liteNow ? Math.min(7 + (power >> 2), 14) : Math.round(20 + power * 1.1);
+    var cnt = liteNow ? Math.min(7 + (power >> 2), 14) : Math.round(12 + power * 0.3);
     var EF = window.__fxEmojiFx && window.__fxEmojiFx[kind];                                            // емодзі-ефект свята
     if (EF || kind === 'ghost' || kind === 'bats' || kind === 'candy') cnt = Math.min(cnt, liteNow ? 4 : 9);   // емодзі-частинки — небагато
     var a = accent, i, ang, sp, p;
@@ -175,11 +175,24 @@
   function pick(a) { return a[(Math.random() * a.length) | 0]; }
 
   function floatText(x, y, str, power) {
-    if (!str || (liteNow && texts.length >= 3)) return;
+    if (!str) return;
+    if (texts.length >= (liteNow ? 3 : 6)) texts.shift();
     texts.push({
       x: x + rnd(-22, 22), y: y - 10, vy: -2.6 - Math.min(power, 40) * 0.03, life: 1,
       s: str, size: 22 + Math.min(power, 40) * 0.35, rot: rnd(-0.12, 0.12), age: 0
     });
+  }
+
+  function textSprite(t) {
+    var c = doc.createElement('canvas'), x = c.getContext('2d'), font = '700 ' + t.size + 'px Poppins, system-ui, sans-serif';
+    x.font = font; c.width = Math.ceil(x.measureText(t.s).width) + 44; c.height = Math.ceil(t.size) + 44;
+    x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+    x.lineWidth = 4; x.strokeStyle = 'rgba(5,8,20,.85)'; x.strokeText(t.s, c.width / 2, c.height / 2);
+    var g = x.createLinearGradient(0, c.height / 2 - t.size / 2, 0, c.height / 2 + t.size / 2);
+    g.addColorStop(0, '#fff'); g.addColorStop(1, '#ff7ab8');
+    if (!liteNow) { x.shadowColor = '#ff2d87'; x.shadowBlur = 16; }
+    x.fillStyle = liteNow ? '#ffd0e6' : g; x.fillText(t.s, c.width / 2, c.height / 2);
+    return c;
   }
 
   function drawFx() {
@@ -230,18 +243,8 @@
       tx.save();
       tx.translate(t.x, t.y); tx.rotate(t.rot); tx.scale(pop, pop);
       tx.globalAlpha = Math.min(1, t.life * 2.2);
-      tx.font = '700 ' + t.size + 'px Poppins, system-ui, sans-serif';
-      tx.textAlign = 'center'; tx.textBaseline = 'middle';
-      tx.lineWidth = 4; tx.strokeStyle = 'rgba(5,8,20,.85)'; tx.lineJoin = 'round';
-      tx.strokeText(t.s, 0, 0);
-      if (liteNow) { tx.fillStyle = '#ffd0e6'; }
-      else {
-        var g = tx.createLinearGradient(0, -t.size / 2, 0, t.size / 2);
-        g.addColorStop(0, '#fff'); g.addColorStop(1, '#ff7ab8');
-        tx.shadowColor = '#ff2d87'; tx.shadowBlur = 16; // shadowBlur дуже дорогий на слабких GPU
-        tx.fillStyle = g;
-      }
-      tx.fillText(t.s, 0, 0);
+      if (!t.img) t.img = textSprite(t);
+      tx.drawImage(t.img, -t.img.width / 2, -t.img.height / 2);
       tx.restore();
     }
   }
@@ -257,7 +260,7 @@
     if (!active) { if (dirty) { tx.clearRect(0, 0, W, H); dirty = false; } return; }
     rafId = requestAnimationFrame(loop);
     var gap = liteNow ? 30 : 14;
-    if (parts.length > 320) parts.splice(0, parts.length - 320); // ліміт замість вимкнення ефектів
+    if (parts.length > 220) parts.splice(0, parts.length - 220); // ліміт замість вимкнення ефектів
     if (t - last < gap) return;
     var dt = t - last; last = t;
     drawFx(); dirty = true;
@@ -268,10 +271,13 @@
   });
 
   /* ---------- клік по годиннику ---------- */
-  var bumpT = 0, lastBurst = 0, lastText = 0;
+  var bumpT = 0, lastBurst = 0, lastText = 0, lastHalo = 0, prevClick = 0, rapidT = 0;
   wrapper.addEventListener('click', function (e) {
     if (!(e.target.closest('#clickableClock') || e.target === wrapper)) return;
     if (!animOn()) return;
+    // під час швидких кліків тимчасово спрощуємо тіні годинника
+    if (Date.now() - prevClick < 250) { body.classList.add('fx-rapid'); clearTimeout(rapidT); rapidT = setTimeout(function () { body.classList.remove('fx-rapid'); }, 500); }
+    prevClick = Date.now();
     var x = e.clientX, y = e.clientY;
     if (!x && !y) { var rc = clock.getBoundingClientRect(); x = rc.left + rc.width / 2; y = rc.top + rc.height / 2; }
     var combo = 0;
@@ -280,18 +286,18 @@
     var kind = 'default';
     try { kind = (typeof current !== 'undefined' && current.effect) || 'default'; } catch (er) {}
     var now = Date.now();
-    if (!liteNow || now - lastBurst > 70) { lastBurst = now; burst(x, y, kind, power); }
+    if (now - lastBurst > 90) { lastBurst = now; burst(x, y, kind, power); }
     // слухач гри може спрацювати пізніше за наш (реєструється після вибору версії) — читаємо +N у наступному тіку
     setTimeout(function () {
       var gain = $('clickGain');
       var n2 = Date.now();
-      if (!liteNow || n2 - lastText > 120) { lastText = n2; floatText(x, y, gain ? gain.textContent.trim() : '', power); }
+      if (n2 - lastText > 100) { lastText = n2; floatText(x, y, gain ? gain.textContent.trim() : '', power); }
       kick();
     }, 0);
     kick();
 
     if (!liteNow) {
-      wrapper.classList.remove('fx-hit'); void wrapper.offsetWidth; wrapper.classList.add('fx-hit');
+      if (now - lastHalo > 250) { lastHalo = now; wrapper.classList.remove('fx-hit'); void wrapper.offsetWidth; wrapper.classList.add('fx-hit'); }
       var sc = $('score'); if (sc) { sc.classList.add('fx-bump'); clearTimeout(bumpT); bumpT = setTimeout(function () { sc.classList.remove('fx-bump'); }, 90); }
       syncAccent();
     }
