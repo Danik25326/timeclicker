@@ -256,14 +256,10 @@
     var active = parts.length || rings.length || texts.length;
     if (!active) { if (dirty) { tx.clearRect(0, 0, W, H); dirty = false; } return; }
     rafId = requestAnimationFrame(loop);
-    var gap = liteNow ? 33 : 16;
+    var gap = liteNow ? 30 : 14;
+    if (parts.length > 320) parts.splice(0, parts.length - 320); // ліміт замість вимкнення ефектів
     if (t - last < gap) return;
     var dt = t - last; last = t;
-    // авто-деградація: якщо ПК теж ледве тягне — вмикаємо легкий режим
-    if (!liteNow && dt < 250) {
-      ema = ema * 0.95 + dt * 0.05; frames++;
-      if (frames > 150 && ema > 30) { forcedLite = true; applyLite(); return; }
-    }
     drawFx(); dirty = true;
   }
   doc.addEventListener('visibilitychange', function () {

@@ -1123,3 +1123,6 @@ body.mobile-version.fx-wide .right-panel{width:100% !important;padding:0}
 body.mobile-version.fx-wide #tab-skins .skins-grid{flex-wrap:wrap !important;overflow-x:visible !important}
 body.mobile-version.fx-wide #effectSkins{display:grid !important}
 body.mobile-version.fx-wide .left-panel{margin-top:30px !important}
+
+/* оконтовка годинника: коротші промені */
+[id^='star_r']::before{height:26px!important}[id^='star_r']::after{width:26px!important}
